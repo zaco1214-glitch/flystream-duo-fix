@@ -1,0 +1,46 @@
+name: Build FlyStream Duo Fix
+
+on:
+  workflow_dispatch:
+
+jobs:
+  patch:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Build insert_dylib
+        run: |
+          git clone --depth 1 https://github.com/tyilo/insert_dylib.git /tmp/insert_dylib
+          clang -O2 /tmp/insert_dylib/insert_dylib/main.c -o /tmp/insert_dylib_bin
+
+      - name: Compile DuoBoundsFix.dylib (arm64 iOS)
+        run: |
+          xcrun --sdk iphoneos clang -dynamiclib -arch arm64 \
+            -miphoneos-version-min=18.0 \
+            -fobjc-arc \
+            -framework Foundation -framework UIKit -framework CoreGraphics \
+            -install_name @executable_path/Frameworks/DuoBoundsFix.dylib \
+            -o DuoBoundsFix.dylib DuoBoundsFix.m
+
+      - name: Inject dylib into FlyStream.ipa
+        run: |
+          mkdir -p work
+          unzip -q FlyStream.ipa -d work
+          rm -rf work/Payload/FlyStream.app/PlugIns
+          mkdir -p work/Payload/FlyStream.app/Frameworks
+          cp DuoBoundsFix.dylib work/Payload/FlyStream.app/Frameworks/DuoBoundsFix.dylib
+          /tmp/insert_dylib_bin --strip-codesig --inplace --all-yes \
+            @executable_path/Frameworks/DuoBoundsFix.dylib \
+            work/Payload/FlyStream.app/FlyStream
+          codesign --force --sign - work/Payload/FlyStream.app/Frameworks/DuoBoundsFix.dylib
+          codesign --force --sign - work/Payload/FlyStream.app/FlyStream
+          cd work
+          zip -qr ../FlyStream_DuoFixed.ipa Payload
+
+      - name: Upload patched IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlyStream_DuoFixed
+          path: FlyStream_DuoFixed.ipa
