@@ -32,18 +32,36 @@ static CGRect swizzled_bounds(UIScreen *self, SEL _cmd) {
         }
 
         if (targetScene) {
-            CGRect winBounds = CGRectZero;
+            UIWindow *keyWin = nil;
             for (UIWindow *w in targetScene.windows) {
                 if (w.isKeyWindow && w.bounds.size.width > 100 && w.bounds.size.height > 100) {
-                    winBounds = w.bounds;
+                    keyWin = w;
                     break;
                 }
             }
-            if (CGRectIsEmpty(winBounds)) {
-                winBounds = targetScene.coordinateSpace.bounds;
+            if (!keyWin) {
+                for (UIWindow *w in targetScene.windows) {
+                    if (w.bounds.size.width > 100 && w.bounds.size.height > 100) {
+                        keyWin = w;
+                        break;
+                    }
+                }
             }
-            if (winBounds.size.width > 100 && winBounds.size.height > 100) {
-                result = CGRectMake(0, 0, winBounds.size.width, winBounds.size.height);
+
+            if (keyWin) {
+                UIEdgeInsets winInsets = keyWin.safeAreaInsets;
+                UIEdgeInsets vcInsets = UIEdgeInsetsZero;
+                if (keyWin.rootViewController && keyWin.rootViewController.isViewLoaded) {
+                    vcInsets = keyWin.rootViewController.view.safeAreaInsets;
+                }
+
+                CGFloat leftInset = MAX(winInsets.left, vcInsets.left);
+                CGFloat rightInset = MAX(winInsets.right, vcInsets.right);
+                CGFloat usableWidth = keyWin.bounds.size.width - leftInset - rightInset;
+
+                if (usableWidth > 200) {
+                    result = CGRectMake(0, 0, usableWidth, keyWin.bounds.size.height);
+                }
             }
         }
     }
